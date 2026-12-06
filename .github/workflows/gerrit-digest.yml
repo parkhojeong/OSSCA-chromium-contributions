@@ -23,7 +23,9 @@ concurrency:
 
 jobs:
   digest:
-    if: github.repository == 'OSSCA-chromium/contributions'
+    # Runs only in this repository for now; point it at the upstream
+    # repository when moving the digest there.
+    if: github.repository == 'parkhojeong/OSSCA-chromium-contributions'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
