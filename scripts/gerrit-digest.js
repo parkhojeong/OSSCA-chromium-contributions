@@ -109,9 +109,10 @@ function escapeMarkdown(text) {
   return String(text).replace(/[\\`*_~|<>[\]]/g, '\\$&');
 }
 
+// Prefer the Gerrit display name; fall back to the GitHub username.
 function ownerLabel(change, owners) {
   const email = change.owner?.email?.toLowerCase();
-  return (email && owners.get(email)) || change.owner?.name || 'unknown';
+  return change.owner?.display_name || change.owner?.name || (email && owners.get(email)) || 'unknown';
 }
 
 function changeLine(change, owners) {
