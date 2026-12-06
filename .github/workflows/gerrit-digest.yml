@@ -1,0 +1,48 @@
+name: Gerrit daily digest
+
+on:
+  schedule:
+    # 00:00 UTC = 09:00 KST; summarizes the previous KST day.
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: KST day to summarize (YYYY-MM-DD, default yesterday)
+        required: false
+      dry_run:
+        description: Print the summary to the log instead of posting
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gerrit-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    if: github.repository == 'OSSCA-chromium/contributions'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "^22.23.4"
+
+      - name: Post digest
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DIGEST_DATE: ${{ inputs.date }}
+          DIGEST_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ -n "$DIGEST_DATE" ]; then args+=(--date "$DIGEST_DATE"); fi
+          if [ "$DIGEST_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node scripts/gerrit-digest.js "${args[@]}"
