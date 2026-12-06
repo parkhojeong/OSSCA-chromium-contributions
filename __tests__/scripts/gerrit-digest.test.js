@@ -57,18 +57,20 @@ describe('gerrit-digest', () => {
     expect(result.abandoned.map(c => c._number)).toEqual([5]);
   });
 
-  test('builds escaped messages labeled by GitHub username, falling back to Gerrit name', () => {
+  test('builds escaped messages labeled by Gerrit display name, falling back to GitHub username', () => {
     const result = classify([
       change(7, { created: '2026-10-05 00:00:00.000000000', subject: '[Blink] Fix *bold* `code`' }),
       change(8, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Bob B' } }),
-      change(9, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'z@example.com', name: 'Zed Z' } }),
+      change(9, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'z@example.com', name: 'Zed Z', display_name: 'Zed' } }),
+      change(10, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'c@example.com' } }),
     ], window);
     const [message, ...rest] = buildMessages(result, window, owners);
     expect(rest).toEqual([]);
     expect(message).toContain('2026-10-05 (KST)');
-    expect(message).toContain('[7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\` · alice');
-    expect(message).toContain('· bob');
-    expect(message).toContain('· Zed Z');
+    expect(message).toContain('[7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\` · Alice A');
+    expect(message).toContain('[8](<https://crrev.com/c/8>) Change 8 · Bob B');
+    expect(message).toContain('[9](<https://crrev.com/c/9>) Change 9 · Zed\n');
+    expect(message).toContain('[10](<https://crrev.com/c/10>) Change 10 · bob');
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
   });
 
