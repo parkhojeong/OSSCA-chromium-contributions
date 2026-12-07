@@ -11,10 +11,10 @@ on:
       period:
         description: Summary period
         type: choice
-        options: [daily, weekly]
-        default: daily
+        options: [weekly, daily]
+        default: weekly
       date:
-        description: KST day to summarize, or the week's first day for weekly (YYYY-MM-DD; default yesterday / last Monday)
+        description: First day of the week for weekly, or the day for daily (YYYY-MM-DD, KST; default last week's Monday / yesterday)
         required: false
       dry_run:
         description: Print the summary to the log instead of posting
