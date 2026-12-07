@@ -2,8 +2,8 @@ name: Gerrit digest
 
 on:
   schedule:
-    # Daily 00:00 UTC = 09:00 KST; summarizes the previous KST day.
-    - cron: "0 0 * * *"
+    # Daily 15:00 UTC = 00:00 KST; summarizes the KST day that just ended.
+    - cron: "0 15 * * *"
     # Monday 09:00 KST; summarizes the previous Monday-Sunday (KST).
     - cron: "0 0 * * 1"
   workflow_dispatch:
