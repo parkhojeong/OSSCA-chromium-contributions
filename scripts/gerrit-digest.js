@@ -230,6 +230,14 @@ async function collectChanges(owners, window) {
   return changes;
 }
 
+// Logs where the webhook posts (never the URL) so a misrouted secret is visible.
+async function describeWebhook(webhookUrl) {
+  const response = await fetch(webhookUrl, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`Discord webhook lookup returned HTTP ${response.status}`);
+  const webhook = await response.json();
+  console.log(`Discord webhook "${webhook.name}" -> channel ${webhook.channel_id} (server ${webhook.guild_id})`);
+}
+
 async function postDiscord(webhookUrl, content) {
   const response = await fetch(webhookUrl, {
     method: 'POST',
@@ -254,6 +262,7 @@ async function main(args = process.argv.slice(2), env = process.env) {
     console.log('No changes; nothing to post.');
     return;
   }
+  if (!options.dryRun) await describeWebhook(env.DISCORD_WEBHOOK_URL);
   for (const message of messages) {
     if (options.dryRun) console.log(`\n${message}`);
     else await postDiscord(env.DISCORD_WEBHOOK_URL, message);
