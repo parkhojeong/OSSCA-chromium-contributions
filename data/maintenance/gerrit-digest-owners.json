@@ -1,6 +1,10 @@
 {
   "version": 1,
   "owners": {
+    "amoseui": [
+      "amoseui@chromium.org",
+      "amoseui@gmail.com"
+    ],
     "ch123song": [
       "ch123song@gmail.com"
     ],
