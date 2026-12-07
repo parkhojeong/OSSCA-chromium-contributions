@@ -6,6 +6,11 @@ on:
     - cron: "0 0 * * 1"
   workflow_dispatch:
     inputs:
+      channel:
+        description: Discord channel (scheduled runs always use production)
+        type: choice
+        options: [test, production]
+        default: test
       period:
         description: Summary period
         type: choice
@@ -45,11 +50,20 @@ jobs:
 
       - name: Post digest
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PRODUCTION_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TEST_WEBHOOK_URL: ${{ secrets.DISCORD_TEST_WEBHOOK_URL }}
+          DIGEST_CHANNEL: ${{ github.event_name == 'schedule' && 'production' || inputs.channel }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
           DIGEST_WEEKLY: ${{ github.event_name == 'schedule' || inputs.period == 'weekly' }}
         run: |
+          # A missing secret fails the run instead of falling back to the other channel.
+          if [ "$DIGEST_CHANNEL" = "production" ]; then
+            export DISCORD_WEBHOOK_URL="$PRODUCTION_WEBHOOK_URL"
+          else
+            export DISCORD_WEBHOOK_URL="$TEST_WEBHOOK_URL"
+          fi
+          echo "Discord channel: $DIGEST_CHANNEL"
           args=()
           if [ -n "$DIGEST_DATE" ]; then args+=(--date "$DIGEST_DATE"); fi
           if [ "$DIGEST_WEEKLY" = "true" ]; then args+=(--weekly); fi

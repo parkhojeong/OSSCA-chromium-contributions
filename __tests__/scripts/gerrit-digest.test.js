@@ -2,7 +2,11 @@ const {
   buildMessages, classify, escapeMarkdown, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
 } = require('../../scripts/gerrit-digest');
 
-const owners = parseOwners({ version: 1, owners: { alice: ['a@example.com'], bob: ['B@Example.com', 'c@example.com'] } });
+const owners = parseOwners({ version: 1, owners: {
+  alice: { name: 'Alice A', emails: ['a@example.com'] },
+  bob: { name: 'Bob B', emails: ['B@Example.com', 'c@example.com'] },
+  carol: { name: 'carol', emails: ['d@example.com'] },
+} });
 const window = kstDayWindow('2026-10-05');
 
 function change(number, fields) {
@@ -11,12 +15,20 @@ function change(number, fields) {
 
 describe('gerrit-digest', () => {
   test('maps lowercased emails to GitHub usernames', () => {
-    expect([...owners]).toEqual([['a@example.com', 'alice'], ['b@example.com', 'bob'], ['c@example.com', 'bob']]);
+    expect([...owners]).toEqual([
+      ['a@example.com', { github: 'alice', name: 'Alice A' }],
+      ['b@example.com', { github: 'bob', name: 'Bob B' }],
+      ['c@example.com', { github: 'bob', name: 'Bob B' }],
+      ['d@example.com', { github: 'carol', name: 'carol' }],
+    ]);
+    const entry = emails => ({ name: 'X', emails });
     expect(() => parseOwners({ version: 1, owners: {} })).toThrow('no owners');
-    expect(() => parseOwners({ owners: { x: ['x@example.com'] } })).toThrow('version');
-    expect(() => parseOwners({ version: 1, owners: { x: ['not-an-email'] } })).toThrow('invalid email');
-    expect(() => parseOwners({ version: 1, owners: { x: [] } })).toThrow('non-empty');
-    expect(() => parseOwners({ version: 1, owners: { x: ['a@example.com'], y: ['A@example.com'] } })).toThrow('duplicate');
+    expect(() => parseOwners({ owners: { x: entry(['x@example.com']) } })).toThrow('version');
+    expect(() => parseOwners({ version: 1, owners: { x: ['x@example.com'] } })).toThrow('{ name, emails }');
+    expect(() => parseOwners({ version: 1, owners: { x: entry(['not-an-email']) } })).toThrow('invalid email');
+    expect(() => parseOwners({ version: 1, owners: { x: entry([]) } })).toThrow('non-empty array');
+    expect(() => parseOwners({ version: 1, owners: { x: entry(['a@example.com']), y: entry(['A@example.com']) } })).toThrow('duplicate');
+    expect(() => parseOwners({ version: 1, owners: { x: { name: '', emails: ['x@example.com'] } } })).toThrow('name');
   });
 
   test('the repository owners file is valid', () => {
@@ -71,36 +83,36 @@ describe('gerrit-digest', () => {
     expect(result.abandoned.map(c => c._number)).toEqual([5]);
   });
 
-  test('groups changes by owner, labeled by Gerrit display name and GitHub username', () => {
+  test('groups changes by owner, labeled by the owners file name and GitHub username', () => {
     const result = classify([
       change(7, { created: '2026-10-05 00:00:00.000000000', subject: '[Blink] Fix *bold* `code`' }),
       change(6, { created: '2026-10-05 00:00:00.000000000', status: 'MERGED', submitted: '2026-10-05 01:00:00.000000000' }),
-      change(8, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Bob B' } }),
-      change(9, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'z@example.com', name: 'Zed Z', display_name: 'Zed' } }),
+      change(8, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Gerrit Bob', display_name: 'Please use another account' } }),
       change(10, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'c@example.com' } }),
+      change(11, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'd@example.com', name: 'Carol Gerrit' } }),
+      change(9, { created: '2026-10-05 00:00:00.000000000', owner: { _account_id: 42, email: 'z@example.com', name: 'Zed Z', display_name: 'Zed' } }),
     ], window);
     const [message, ...rest] = buildMessages(result, window, owners);
     expect(rest).toEqual([]);
     expect(message.split('\n')).toEqual([
       '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
-      '새 CL 5 · 머지 1',
+      '새 CL 6 · 머지 1',
       '',
       '**Alice A (alice)** · 새 CL 2 · 머지 1',
       '🆕 [6](<https://crrev.com/c/6>) Change 6',
       '🆕 [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
       '✅ [6](<https://crrev.com/c/6>) Change 6',
       '',
-      '**bob** · 새 CL 1',
+      '**Bob B (bob)** · 새 CL 2',
+      '🆕 [8](<https://crrev.com/c/8>) Change 8',
       '🆕 [10](<https://crrev.com/c/10>) Change 10',
       '',
-      '**Bob B (bob)** · 새 CL 1',
-      '🆕 [8](<https://crrev.com/c/8>) Change 8',
+      '**carol** · 새 CL 1',
+      '🆕 [11](<https://crrev.com/c/11>) Change 11',
       '',
-      '**Zed** · 새 CL 1',
+      '**[Zed](<https://chromium-review.googlesource.com/q/owner:42>)** · 새 CL 1',
       '🆕 [9](<https://crrev.com/c/9>) Change 9',
     ]);
-    const same = classify([change(11, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'a@example.com', name: 'Alice' } })], window);
-    expect(buildMessages(same, window, owners)[0]).toContain('**Alice** · 새 CL 1');
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
   });
 

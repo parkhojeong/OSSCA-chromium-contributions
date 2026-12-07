@@ -1,7 +1,7 @@
 // Daily or weekly Gerrit digest for tracked owners, posted to a Discord webhook.
 //
 // Tracked owners: data/maintenance/gerrit-digest-owners.json maps each GitHub
-// username to the Gerrit email(s) used for Chromium CLs.
+// username to { "name": "Display name", "emails": [Gerrit emails] }.
 //
 // Environment:
 //   DISCORD_WEBHOOK_URL   Discord webhook URL (secret). Not needed with --dry-run.
@@ -41,19 +41,22 @@ function parseOptions(args) {
   return options;
 }
 
-// Returns a Map of lowercased Gerrit email -> GitHub username.
+// Returns a Map of lowercased Gerrit email -> { github, name }.
 function parseOwners(config) {
   if (config?.version !== 1 || typeof config.owners !== 'object' || config.owners === null) {
     throw new Error('Owners file must be { "version": 1, "owners": { ... } }');
   }
   const owners = new Map();
-  for (const [github, emails] of Object.entries(config.owners)) {
+  for (const [github, entry] of Object.entries(config.owners)) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw new Error(`${github}: entry must be { name, emails }`);
+    const { name, emails } = entry;
+    if (typeof name !== 'string' || !name.trim()) throw new Error(`${github}: name must be a non-empty string`);
     if (!Array.isArray(emails) || emails.length === 0) throw new Error(`${github}: emails must be a non-empty array`);
     for (const email of emails) {
       if (typeof email !== 'string' || !/^[^\s@"]+@[^\s@"]+\.[^\s@"]+$/.test(email)) throw new Error(`${github}: invalid email`);
       const key = email.toLowerCase();
       if (owners.has(key)) throw new Error(`${github}: duplicate email`);
-      owners.set(key, github);
+      owners.set(key, { github, name });
     }
   }
   if (owners.size === 0) throw new Error('Owners file has no owners');
@@ -126,12 +129,12 @@ function escapeMarkdown(text) {
   return String(text).replace(/[\\`*_~|<>[\]]/g, '\\$&');
 }
 
-// "Gerrit display name (GitHub username)"; either alone when the other is
-// missing or both are the same.
+// "Display name (GitHub username)" from the owners file; for an untracked owner,
+// the Gerrit display name. The username is omitted when it matches the name.
 function ownerLabel(change, owners) {
-  const email = change.owner?.email?.toLowerCase();
-  const name = change.owner?.display_name || change.owner?.name;
-  const github = email && owners.get(email);
+  const owner = owners.get(change.owner?.email?.toLowerCase());
+  const name = owner?.name || change.owner?.display_name || change.owner?.name;
+  const github = owner?.github;
   if (name && github && name.toLowerCase() !== github.toLowerCase()) return `${name} (${github})`;
   return name || github || 'unknown';
 }
@@ -153,7 +156,7 @@ function groupByOwner(result, owners) {
   for (const [key] of KINDS) {
     for (const change of result[key]) {
       const label = ownerLabel(change, owners);
-      if (!groups.has(label)) groups.set(label, { created: [], merged: [], abandoned: [] });
+      if (!groups.has(label)) groups.set(label, { accountId: change.owner?._account_id, created: [], merged: [], abandoned: [] });
       groups.get(label)[key].push(change);
     }
   }
@@ -172,7 +175,9 @@ function buildMessages(result, window, owners) {
   const lines = [title, countText(totals)];
   for (const [label, group] of groupByOwner(result, owners)) {
     const counts = Object.fromEntries(KINDS.map(([key]) => [key, group[key].length]));
-    lines.push('', `**${escapeMarkdown(label)}** · ${countText(counts)}`);
+    // Link the name to the owner's CLs by account id, keeping emails out of the message.
+    const name = group.accountId ? `[${escapeMarkdown(label)}](<${GERRIT}/q/owner:${group.accountId}>)` : escapeMarkdown(label);
+    lines.push('', `**${name}** · ${countText(counts)}`);
     for (const [key, emoji] of KINDS) lines.push(...group[key].map(change => changeLine(change, emoji)));
   }
   // Split at line boundaries; an owner heading moves with its first item and
@@ -243,7 +248,7 @@ async function main(args = process.argv.slice(2), env = process.env) {
     ? kstDayWindow(options.date || lastWeekStartKst(), 7)
     : kstDayWindow(options.date || yesterdayKst());
   const result = classify(await collectChanges(owners, window), window);
-  console.log(`${window.day}${window.days > 1 ? `..${window.lastDay}` : ''} KST: ${result.created.length} new, ${result.merged.length} merged, ${result.abandoned.length} abandoned (${new Set(owners.values()).size} owners)`);
+  console.log(`${window.day}${window.days > 1 ? `..${window.lastDay}` : ''} KST: ${result.created.length} new, ${result.merged.length} merged, ${result.abandoned.length} abandoned (${new Set([...owners.values()].map(owner => owner.github)).size} owners)`);
   const messages = buildMessages(result, window, owners);
   if (messages.length === 0) {
     console.log('No changes; nothing to post.');
