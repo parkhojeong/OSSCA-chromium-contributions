@@ -1,5 +1,5 @@
 const {
-  buildMessages, classify, escapeMarkdown, kstDayWindow, parseOptions, parseOwners, yesterdayKst,
+  buildMessages, classify, escapeMarkdown, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
 } = require('../../scripts/gerrit-digest');
 
 const owners = parseOwners({ version: 1, owners: { alice: ['a@example.com'], bob: ['B@Example.com', 'c@example.com'] } });
@@ -25,7 +25,8 @@ describe('gerrit-digest', () => {
   });
 
   test('parses options', () => {
-    expect(parseOptions(['--dry-run', '--date', '2026-10-05'])).toEqual({ dryRun: true, date: '2026-10-05' });
+    expect(parseOptions(['--dry-run', '--date', '2026-10-05'])).toEqual({ dryRun: true, weekly: false, date: '2026-10-05' });
+    expect(parseOptions(['--weekly'])).toEqual({ dryRun: false, weekly: true });
     expect(() => parseOptions(['--date', '2026-1-5'])).toThrow('YYYY-MM-DD');
     expect(() => parseOptions(['--bogus'])).toThrow('Unknown option');
   });
@@ -36,6 +37,19 @@ describe('gerrit-digest', () => {
     // 2026-10-05 23:30 UTC is already 2026-10-06 in KST.
     expect(yesterdayKst(new Date('2026-10-05T23:30:00Z'))).toBe('2026-10-05');
     expect(yesterdayKst(new Date('2026-10-05T14:30:00Z'))).toBe('2026-10-04');
+  });
+
+  test('maps a KST week to a UTC window and finds last week\'s Monday in KST', () => {
+    const week = kstDayWindow('2026-11-02', 7);
+    expect(week.start.toISOString()).toBe('2026-11-01T15:00:00.000Z');
+    expect(week.end.toISOString()).toBe('2026-11-08T15:00:00.000Z');
+    expect(week.lastDay).toBe('2026-11-08');
+    // Monday 2026-11-09 09:00 KST (00:00 UTC) -> previous Monday.
+    expect(lastWeekStartKst(new Date('2026-11-09T00:00:00Z'))).toBe('2026-11-02');
+    // Sunday 2026-11-15 23:59 KST is still the week of 11-09.
+    expect(lastWeekStartKst(new Date('2026-11-15T14:59:00Z'))).toBe('2026-11-02');
+    // Sunday 2026-11-08 15:00 UTC is already Monday 11-09 in KST.
+    expect(lastWeekStartKst(new Date('2026-11-08T15:00:00Z'))).toBe('2026-11-02');
   });
 
   test('classifies events by their own timestamps within the half-open window', () => {
@@ -57,20 +71,36 @@ describe('gerrit-digest', () => {
     expect(result.abandoned.map(c => c._number)).toEqual([5]);
   });
 
-  test('builds escaped messages labeled by Gerrit display name, falling back to GitHub username', () => {
+  test('groups changes by owner, labeled by Gerrit display name and GitHub username', () => {
     const result = classify([
       change(7, { created: '2026-10-05 00:00:00.000000000', subject: '[Blink] Fix *bold* `code`' }),
+      change(6, { created: '2026-10-05 00:00:00.000000000', status: 'MERGED', submitted: '2026-10-05 01:00:00.000000000' }),
       change(8, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Bob B' } }),
       change(9, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'z@example.com', name: 'Zed Z', display_name: 'Zed' } }),
       change(10, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'c@example.com' } }),
     ], window);
     const [message, ...rest] = buildMessages(result, window, owners);
     expect(rest).toEqual([]);
-    expect(message).toContain('2026-10-05 (KST)');
-    expect(message).toContain('[7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\` · Alice A');
-    expect(message).toContain('[8](<https://crrev.com/c/8>) Change 8 · Bob B');
-    expect(message).toContain('[9](<https://crrev.com/c/9>) Change 9 · Zed\n');
-    expect(message).toContain('[10](<https://crrev.com/c/10>) Change 10 · bob');
+    expect(message.split('\n')).toEqual([
+      '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
+      '새 CL 5 · 머지 1',
+      '',
+      '**Alice A (alice)** · 새 CL 2 · 머지 1',
+      '🆕 [6](<https://crrev.com/c/6>) Change 6',
+      '🆕 [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
+      '✅ [6](<https://crrev.com/c/6>) Change 6',
+      '',
+      '**bob** · 새 CL 1',
+      '🆕 [10](<https://crrev.com/c/10>) Change 10',
+      '',
+      '**Bob B (bob)** · 새 CL 1',
+      '🆕 [8](<https://crrev.com/c/8>) Change 8',
+      '',
+      '**Zed** · 새 CL 1',
+      '🆕 [9](<https://crrev.com/c/9>) Change 9',
+    ]);
+    const same = classify([change(11, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'a@example.com', name: 'Alice' } })], window);
+    expect(buildMessages(same, window, owners)[0]).toContain('**Alice** · 새 CL 1');
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
   });
 
@@ -81,5 +111,33 @@ describe('gerrit-digest', () => {
     expect(messages.length).toBeGreaterThan(1);
     for (const message of messages) expect(message.length).toBeLessThanOrEqual(2000);
     expect(messages.join('\n').match(/crrev\.com/g)).toHaveLength(60);
+  });
+
+  test('weekly messages cover the whole week', () => {
+    const week = kstDayWindow('2026-10-05', 7);
+    const result = classify([
+      change(1, { created: '2026-10-05 00:00:00.000000000' }),
+      change(2, { created: '2026-10-11 14:59:59.000000000' }),
+      change(3, { created: '2026-10-11 15:00:00.000000000' }),
+    ], week);
+    const [message] = buildMessages(result, week, owners);
+    expect(message.split('\n').slice(0, 4)).toEqual([
+      '**Gerrit 주간 요약 · 2026-10-05 ~ 2026-10-11 (KST)**',
+      '새 CL 2',
+      '',
+      '**Alice A (alice)** · 새 CL 2',
+    ]);
+  });
+
+  test('keeps owner headings with their first item when splitting', () => {
+    const many = Array.from({ length: 19 }, (_, i) => change(100 + i, { created: '2026-10-05 00:00:00.000000000', subject: 'x'.repeat(80) }));
+    const other = change(200, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Bob B' } });
+    const messages = buildMessages(classify([...many, other], window), window, owners);
+    expect(messages.length).toBeGreaterThan(1);
+    for (const message of messages) {
+      expect(message).not.toMatch(/^\n|\n$/);
+      expect(message.split('\n').at(-1)).not.toMatch(/^\*\*/);
+    }
+    expect(messages.at(-1)).toContain('**Bob B (bob)** · 새 CL 1\n🆕 [200]');
   });
 });

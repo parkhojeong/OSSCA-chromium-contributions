@@ -1,4 +1,4 @@
-// Daily Gerrit digest for tracked owners, posted to a Discord webhook.
+// Daily or weekly Gerrit digest for tracked owners, posted to a Discord webhook.
 //
 // Tracked owners: data/maintenance/gerrit-digest-owners.json maps each GitHub
 // username to the Gerrit email(s) used for Chromium CLs.
@@ -8,6 +8,9 @@
 //
 // Options:
 //   --date YYYY-MM-DD     KST day to summarize (default: yesterday in KST).
+//                         With --weekly, the first day of the week (default:
+//                         Monday of last week in KST).
+//   --weekly              Summarize seven days and add per-owner counts.
 //   --dry-run             Print the Discord messages instead of posting them.
 
 const fs = require('fs');
@@ -22,10 +25,11 @@ const MAX_PAGES = 20;
 const DISCORD_LIMIT = 2000;
 
 function parseOptions(args) {
-  const options = { dryRun: false };
+  const options = { dryRun: false, weekly: false };
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--dry-run') options.dryRun = true;
+    else if (arg === '--weekly') options.weekly = true;
     else if (arg === '--date') {
       const value = args[++index];
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '') || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
@@ -56,14 +60,27 @@ function parseOwners(config) {
   return owners;
 }
 
-// The KST calendar day as a half-open UTC interval [start, end).
-function kstDayWindow(day) {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function addDays(day, days) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+// KST calendar days [first, first + days) as a half-open UTC interval.
+function kstDayWindow(day, days = 1) {
   const start = new Date(Date.parse(`${day}T00:00:00Z`) - KST_OFFSET_MS);
-  return { day, start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+  return { day, lastDay: addDays(day, days - 1), days, start, end: new Date(start.getTime() + days * DAY_MS) };
 }
 
 function yesterdayKst(now = new Date()) {
-  return new Date(now.getTime() + KST_OFFSET_MS - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date(now.getTime() + KST_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+}
+
+// Monday of the previous KST week.
+function lastWeekStartKst(now = new Date()) {
+  const today = new Date(now.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
+  const sinceMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return addDays(today, -sinceMonday - 7);
 }
 
 function gerritTime(date) {
@@ -109,40 +126,72 @@ function escapeMarkdown(text) {
   return String(text).replace(/[\\`*_~|<>[\]]/g, '\\$&');
 }
 
-// Prefer the Gerrit display name; fall back to the GitHub username.
+// "Gerrit display name (GitHub username)"; either alone when the other is
+// missing or both are the same.
 function ownerLabel(change, owners) {
   const email = change.owner?.email?.toLowerCase();
-  return change.owner?.display_name || change.owner?.name || (email && owners.get(email)) || 'unknown';
+  const name = change.owner?.display_name || change.owner?.name;
+  const github = email && owners.get(email);
+  if (name && github && name.toLowerCase() !== github.toLowerCase()) return `${name} (${github})`;
+  return name || github || 'unknown';
 }
 
-function changeLine(change, owners) {
+const KINDS = [['created', '🆕', '새 CL'], ['merged', '✅', '머지'], ['abandoned', '🗑️', 'Abandon']];
+
+function changeLine(change, emoji) {
   const subject = escapeMarkdown(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
-  return `- [${change._number}](<https://crrev.com/c/${change._number}>) ${subject} · ${escapeMarkdown(ownerLabel(change, owners))}`;
+  return `${emoji} [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}`;
+}
+
+function countText(counts) {
+  return KINDS.filter(([key]) => counts[key] > 0).map(([key, , name]) => `${name} ${counts[key]}`).join(' · ');
+}
+
+// Owners with their changes per kind, busiest first.
+function groupByOwner(result, owners) {
+  const groups = new Map();
+  for (const [key] of KINDS) {
+    for (const change of result[key]) {
+      const label = ownerLabel(change, owners);
+      if (!groups.has(label)) groups.set(label, { created: [], merged: [], abandoned: [] });
+      groups.get(label)[key].push(change);
+    }
+  }
+  const size = group => group.created.length + group.merged.length + group.abandoned.length;
+  const order = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+  return [...groups].sort(([a, x], [b, y]) => size(y) - size(x) || order(a, b));
 }
 
 function buildMessages(result, window, owners) {
   const total = result.created.length + result.merged.length + result.abandoned.length;
   if (total === 0) return [];
-  const lines = [`**Gerrit 일일 요약 · ${window.day} (KST)**`];
-  const sections = [
-    ['🆕 새 CL', result.created],
-    ['✅ 머지', result.merged],
-    ['🗑️ Abandon', result.abandoned],
-  ];
-  for (const [title, changes] of sections) {
-    if (changes.length === 0) continue;
-    lines.push('', `**${title} (${changes.length})**`, ...changes.map(change => changeLine(change, owners)));
+  const title = window.days === 7
+    ? `**Gerrit 주간 요약 · ${window.day} ~ ${window.lastDay} (KST)**`
+    : `**Gerrit 일일 요약 · ${window.day} (KST)**`;
+  const totals = Object.fromEntries(KINDS.map(([key]) => [key, result[key].length]));
+  const lines = [title, countText(totals)];
+  for (const [label, group] of groupByOwner(result, owners)) {
+    const counts = Object.fromEntries(KINDS.map(([key]) => [key, group[key].length]));
+    lines.push('', `**${escapeMarkdown(label)}** · ${countText(counts)}`);
+    for (const [key, emoji] of KINDS) lines.push(...group[key].map(change => changeLine(change, emoji)));
   }
+  // Split at line boundaries; an owner heading moves with its first item and
+  // no message starts or ends with a blank line.
   const messages = [];
-  let current = '';
+  let current = [];
+  const length = block => block.join('\n').length;
   for (const line of lines) {
-    const next = current ? `${current}\n${line}` : line;
-    if (next.length > DISCORD_LIMIT && current) {
-      messages.push(current);
-      current = line;
-    } else current = next;
+    if (current.length && length([...current, line]) > DISCORD_LIMIT) {
+      const carry = [];
+      while (current.length && /^(\*\*.*)?$/.test(current.at(-1))) carry.unshift(current.pop());
+      while (carry[0] === '') carry.shift();
+      messages.push(current.join('\n'));
+      current = carry;
+      if (line === '' && current.length === 0) continue;
+    }
+    current.push(line);
   }
-  if (current) messages.push(current);
+  if (current.length) messages.push(current.join('\n'));
   return messages;
 }
 
@@ -190,9 +239,11 @@ async function main(args = process.argv.slice(2), env = process.env) {
   const options = parseOptions(args);
   const owners = parseOwners(JSON.parse(fs.readFileSync(OWNERS_FILE, 'utf8')));
   if (!options.dryRun && !env.DISCORD_WEBHOOK_URL) throw new Error('DISCORD_WEBHOOK_URL is not set');
-  const window = kstDayWindow(options.date || yesterdayKst());
+  const window = options.weekly
+    ? kstDayWindow(options.date || lastWeekStartKst(), 7)
+    : kstDayWindow(options.date || yesterdayKst());
   const result = classify(await collectChanges(owners, window), window);
-  console.log(`${window.day} KST: ${result.created.length} new, ${result.merged.length} merged, ${result.abandoned.length} abandoned (${new Set(owners.values()).size} owners)`);
+  console.log(`${window.day}${window.days > 1 ? `..${window.lastDay}` : ''} KST: ${result.created.length} new, ${result.merged.length} merged, ${result.abandoned.length} abandoned (${new Set(owners.values()).size} owners)`);
   const messages = buildMessages(result, window, owners);
   if (messages.length === 0) {
     console.log('No changes; nothing to post.');
@@ -212,4 +263,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildMessages, classify, escapeMarkdown, kstDayWindow, parseOptions, parseOwners, yesterdayKst };
+module.exports = {
+  buildMessages, classify, escapeMarkdown, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
+};

@@ -4,10 +4,17 @@ on:
   schedule:
     # 00:00 UTC = 09:00 KST; summarizes the previous KST day.
     - cron: "0 0 * * *"
+    # Monday 09:00 KST; summarizes the previous Monday-Sunday (KST).
+    - cron: "0 0 * * 1"
   workflow_dispatch:
     inputs:
+      period:
+        description: Summary period
+        type: choice
+        options: [daily, weekly]
+        default: daily
       date:
-        description: KST day to summarize (YYYY-MM-DD, default yesterday)
+        description: KST day to summarize, or the week's first day for weekly (YYYY-MM-DD; default yesterday / last Monday)
         required: false
       dry_run:
         description: Print the summary to the log instead of posting
@@ -43,8 +50,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
+          DIGEST_WEEKLY: ${{ github.event.schedule == '0 0 * * 1' || inputs.period == 'weekly' }}
         run: |
           args=()
           if [ -n "$DIGEST_DATE" ]; then args+=(--date "$DIGEST_DATE"); fi
+          if [ "$DIGEST_WEEKLY" = "true" ]; then args+=(--weekly); fi
           if [ "$DIGEST_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           node scripts/gerrit-digest.js "${args[@]}"
