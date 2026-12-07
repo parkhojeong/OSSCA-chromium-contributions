@@ -1,69 +1,132 @@
 {
   "version": 1,
   "owners": {
-    "amoseui": [
-      "amoseui@chromium.org",
-      "amoseui@gmail.com"
-    ],
-    "ch123song": [
-      "ch123song@gmail.com"
-    ],
-    "dev-hw": [
-      "devhwmary@gmail.com"
-    ],
-    "DonghanPark": [
-      "vkfkdtor00@gmail.com"
-    ],
-    "erase-jeong": [
-      "erase.jeong@gmail.com"
-    ],
-    "iknoom": [
-      "moonki.choi@samsung.com"
-    ],
-    "Indigochi1d": [
-      "diego97523@gmail.com"
-    ],
-    "injunchoi98": [
-      "tkfydtls464@gmail.com"
-    ],
-    "jeonggyeom": [
-      "jeonggyeom.choe@gmail.com"
-    ],
-    "Ji-Hyeon212": [
-      "wlgus7464@gmail.com"
-    ],
-    "jmsmg": [
-      "jmsmg1@me.com"
-    ],
-    "jsy8315": [
-      "tdhitbtd@gmail.com"
-    ],
-    "JungahGoak": [
-      "kwakjungah0605@gmail.com"
-    ],
-    "minsubb13": [
-      "minsubb13@gmail.com"
-    ],
-    "mirusu400": [
-      "mirusu400@gmail.com"
-    ],
-    "parkhojeong": [
-      "parkhj062@gmail.com"
-    ],
-    "sebeeeen": [
-      "a856412@gmail.com"
-    ],
-    "seohyun1257": [
-      "shhwang1257@gmail.com"
-    ],
-    "tomatozil": [
-      "tomatoziiilll@gmail.com"
-    ],
-    "Yelihi": [
-      "choiwonik91@gmail.com"
-    ],
-    "zbnerd": [
-      "mps756@gmail.com"
-    ]
+    "amoseui": {
+      "name": "Amos Lim",
+      "emails": [
+        "amoseui@chromium.org",
+        "amoseui@gmail.com"
+      ]
+    },
+    "ch123song": {
+      "name": "Chaehyun Song",
+      "emails": [
+        "ch123song@gmail.com"
+      ]
+    },
+    "dev-hw": {
+      "name": "Hyewon Lee",
+      "emails": [
+        "devhwmary@gmail.com"
+      ]
+    },
+    "DonghanPark": {
+      "name": "Donghan Park",
+      "emails": [
+        "vkfkdtor00@gmail.com"
+      ]
+    },
+    "erase-jeong": {
+      "name": "jiwoo",
+      "emails": [
+        "erase.jeong@gmail.com"
+      ]
+    },
+    "iknoom": {
+      "name": "Moonki choi (IKnoom)",
+      "emails": [
+        "moonki.choi@samsung.com"
+      ]
+    },
+    "Indigochi1d": {
+      "name": "Beomsu Kim",
+      "emails": [
+        "diego97523@gmail.com"
+      ]
+    },
+    "injunchoi98": {
+      "name": "injun choi",
+      "emails": [
+        "tkfydtls464@gmail.com"
+      ]
+    },
+    "jeonggyeom": {
+      "name": "JeongGyeom Choe",
+      "emails": [
+        "jeonggyeom.choe@gmail.com"
+      ]
+    },
+    "Ji-Hyeon212": {
+      "name": "Jihyeon Lee",
+      "emails": [
+        "wlgus7464@gmail.com"
+      ]
+    },
+    "jmsmg": {
+      "name": "Seonggon Cho",
+      "emails": [
+        "jmsmg1@me.com"
+      ]
+    },
+    "jsy8315": {
+      "name": "Suyoung Jung",
+      "emails": [
+        "tdhitbtd@gmail.com"
+      ]
+    },
+    "JungahGoak": {
+      "name": "Jungah Kwak",
+      "emails": [
+        "kwakjungah0605@gmail.com"
+      ]
+    },
+    "minsubb13": {
+      "name": "Wade Choi",
+      "emails": [
+        "minsubb13@gmail.com"
+      ]
+    },
+    "mirusu400": {
+      "name": "Seongjin Kim",
+      "emails": [
+        "mirusu400@gmail.com"
+      ]
+    },
+    "parkhojeong": {
+      "name": "Hojeong Park",
+      "emails": [
+        "parkhj062@gmail.com"
+      ]
+    },
+    "sebeeeen": {
+      "name": "Sebeen Kwon",
+      "emails": [
+        "a856412@gmail.com"
+      ]
+    },
+    "seohyun1257": {
+      "name": "seohyun hwang",
+      "emails": [
+        "shhwang1257@gmail.com"
+      ]
+    },
+    "tomatozil": {
+      "name": "Yun Jiyun",
+      "emails": [
+        "tomatoziiilll@gmail.com"
+      ]
+    },
+    "Yelihi": {
+      "name": "Wonik Choi",
+      "emails": [
+        "choiwonik91@gmail.com"
+      ]
+    },
+    "zbnerd": {
+      "name": "SeungJun Lee",
+      "emails": [
+        "mps756@gmail.com"
+      ]
+    }
   }
 }
