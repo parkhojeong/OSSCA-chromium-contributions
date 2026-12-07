@@ -1,10 +1,8 @@
-name: Gerrit daily digest
+name: Gerrit digest
 
 on:
   schedule:
-    # 00:00 UTC = 09:00 KST; summarizes the previous KST day.
-    - cron: "0 0 * * *"
-    # Monday 09:00 KST; summarizes the previous Monday-Sunday (KST).
+    # Monday 00:00 UTC = 09:00 KST; summarizes the previous Monday-Sunday (KST).
     - cron: "0 0 * * 1"
   workflow_dispatch:
     inputs:
@@ -50,7 +48,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
-          DIGEST_WEEKLY: ${{ github.event.schedule == '0 0 * * 1' || inputs.period == 'weekly' }}
+          DIGEST_WEEKLY: ${{ github.event_name == 'schedule' || inputs.period == 'weekly' }}
         run: |
           args=()
           if [ -n "$DIGEST_DATE" ]; then args+=(--date "$DIGEST_DATE"); fi
