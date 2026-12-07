@@ -11,13 +11,12 @@ on:
         type: choice
         options: [test, production]
         default: test
-      period:
-        description: Summary period
-        type: choice
-        options: [weekly, daily]
-        default: weekly
+      daily:
+        description: Summarize one day instead of last week
+        type: boolean
+        default: false
       date:
-        description: First day of the week for weekly, or the day for daily (YYYY-MM-DD, KST; default last week's Monday / yesterday)
+        description: First day of the week, or the day with daily (YYYY-MM-DD, KST; default last week's Monday / yesterday)
         required: false
       dry_run:
         description: Print the summary to the log instead of posting
@@ -55,7 +54,7 @@ jobs:
           DIGEST_CHANNEL: ${{ github.event_name == 'schedule' && 'production' || inputs.channel }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
-          DIGEST_WEEKLY: ${{ github.event_name == 'schedule' || inputs.period == 'weekly' }}
+          DIGEST_WEEKLY: ${{ github.event_name == 'schedule' || inputs.daily != true }}
         run: |
           # A missing secret fails the run instead of falling back to the other channel.
           if [ "$DIGEST_CHANNEL" = "production" ]; then
