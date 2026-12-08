@@ -2,10 +2,10 @@ name: Gerrit digest
 
 on:
   schedule:
-    # Daily 15:00 UTC = 00:00 KST; summarizes the KST day that just ended.
-    - cron: "0 15 * * *"
-    # Monday 09:00 KST; summarizes the previous Monday-Sunday (KST).
-    - cron: "0 0 * * 1"
+    # Daily 00:30 UTC = 09:30 KST; summarizes the previous KST day.
+    - cron: "30 0 * * *"
+    # Monday 03:30 UTC = 12:30 KST; summarizes the previous Monday-Sunday (KST).
+    - cron: "30 3 * * 1"
   workflow_dispatch:
     inputs:
       channel:
@@ -57,7 +57,7 @@ jobs:
           DIGEST_CHANNEL: ${{ github.event_name == 'schedule' && 'production' || inputs.channel }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
-          DIGEST_WEEKLY: ${{ github.event.schedule == '0 0 * * 1' || inputs.period == 'weekly' }}
+          DIGEST_WEEKLY: ${{ github.event.schedule == '30 3 * * 1' || inputs.period == 'weekly' }}
         run: |
           # A missing secret fails the run instead of falling back to the other channel.
           if [ "$DIGEST_CHANNEL" = "production" ]; then
