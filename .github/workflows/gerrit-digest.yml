@@ -1,12 +1,13 @@
 name: Gerrit digest
 
 on:
-  schedule:
-    # Daily 15:00 UTC = 00:00 KST; summarizes the KST day that just ended.
-    # GitHub starts scheduled runs hours late here, so this lands in the morning.
-    - cron: "0 15 * * *"
-    # Monday 03:30 UTC = 12:30 KST; summarizes the previous Monday-Sunday (KST).
-    - cron: "30 3 * * 1"
+  # Scheduled runs are paused: GitHub starts them many hours late or drops them
+  # in this repository. Uncomment to resume; manual runs still work.
+  # schedule:
+  #   # Daily 15:00 UTC = 00:00 KST; summarizes the KST day that just ended.
+  #   - cron: "0 15 * * *"
+  #   # Monday 03:30 UTC = 12:30 KST; summarizes the previous Monday-Sunday (KST).
+  #   - cron: "30 3 * * 1"
   workflow_dispatch:
     inputs:
       channel:
