@@ -1,13 +1,14 @@
 name: Gerrit digest
 
 on:
-  # Scheduled runs are paused: GitHub starts them many hours late or drops them
-  # in this repository. Uncomment to resume; manual runs still work.
-  # schedule:
-  #   # Daily 15:00 UTC = 00:00 KST; summarizes the KST day that just ended.
-  #   - cron: "0 15 * * *"
-  #   # Monday 03:30 UTC = 12:30 KST; summarizes the previous Monday-Sunday (KST).
-  #   - cron: "30 3 * * 1"
+  schedule:
+    # Daily 00:00 KST; summarizes the KST day that just ended.
+    # GitHub often starts scheduled runs here hours late, or not at all.
+    - cron: "0 0 * * *"
+      timezone: "Asia/Seoul"
+    # Monday 01:00 KST; summarizes the Monday-Sunday (KST) that just ended.
+    - cron: "0 1 * * 1"
+      timezone: "Asia/Seoul"
   workflow_dispatch:
     inputs:
       channel:
@@ -59,7 +60,7 @@ jobs:
           DIGEST_CHANNEL: ${{ github.event_name == 'schedule' && 'production' || inputs.channel }}
           DIGEST_DATE: ${{ inputs.date }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run }}
-          DIGEST_WEEKLY: ${{ github.event.schedule == '30 3 * * 1' || inputs.period == 'weekly' }}
+          DIGEST_WEEKLY: ${{ github.event.schedule == '0 1 * * 1' || inputs.period == 'weekly' }}
         run: |
           # A missing secret fails the run instead of falling back to the other channel.
           if [ "$DIGEST_CHANNEL" = "production" ]; then
