@@ -96,22 +96,27 @@ describe('gerrit-digest', () => {
     expect(rest).toEqual([]);
     expect(message.split('\n')).toEqual([
       '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
-      '새 CL 6 · 머지 1',
+      '새 CL (6) · 머지 (1)',
       '',
-      '**Alice A (alice)** · 새 CL 2 · 머지 1',
-      '🆕 [6](<https://crrev.com/c/6>) Change 6',
-      '🆕 [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
-      '✅ [6](<https://crrev.com/c/6>) Change 6',
+      '**Alice A (alice)**',
+      '새 CL (2)',
+      '- [6](<https://crrev.com/c/6>) Change 6',
+      '- [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
+      '머지 (1)',
+      '- [6](<https://crrev.com/c/6>) Change 6',
       '',
-      '**Bob B (bob)** · 새 CL 2',
-      '🆕 [8](<https://crrev.com/c/8>) Change 8',
-      '🆕 [10](<https://crrev.com/c/10>) Change 10',
+      '**Bob B (bob)**',
+      '새 CL (2)',
+      '- [8](<https://crrev.com/c/8>) Change 8',
+      '- [10](<https://crrev.com/c/10>) Change 10',
       '',
-      '**carol** · 새 CL 1',
-      '🆕 [11](<https://crrev.com/c/11>) Change 11',
+      '**carol**',
+      '새 CL (1)',
+      '- [11](<https://crrev.com/c/11>) Change 11',
       '',
-      '**[Zed](<https://chromium-review.googlesource.com/q/owner:42>)** · 새 CL 1',
-      '🆕 [9](<https://crrev.com/c/9>) Change 9',
+      '**[Zed](<https://chromium-review.googlesource.com/q/owner:42>)**',
+      '새 CL (1)',
+      '- [9](<https://crrev.com/c/9>) Change 9',
     ]);
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
   });
@@ -135,21 +140,22 @@ describe('gerrit-digest', () => {
     const [message] = buildMessages(result, week, owners);
     expect(message.split('\n').slice(0, 4)).toEqual([
       '**Gerrit 주간 요약 · 2026-10-05 ~ 2026-10-11 (KST)**',
-      '새 CL 2',
+      '새 CL (2)',
       '',
-      '**Alice A (alice)** · 새 CL 2',
+      '**Alice A (alice)**',
     ]);
   });
 
-  test('keeps owner headings with their first item when splitting', () => {
+  test('keeps headings with their items and repeats them when splitting', () => {
     const many = Array.from({ length: 19 }, (_, i) => change(100 + i, { created: '2026-10-05 00:00:00.000000000', subject: 'x'.repeat(80) }));
     const other = change(200, { created: '2026-10-05 00:00:00.000000000', owner: { email: 'b@example.com', name: 'Bob B' } });
     const messages = buildMessages(classify([...many, other], window), window, owners);
     expect(messages.length).toBeGreaterThan(1);
     for (const message of messages) {
       expect(message).not.toMatch(/^\n|\n$/);
-      expect(message.split('\n').at(-1)).not.toMatch(/^\*\*/);
+      expect(message.split('\n').at(-1)).toMatch(/^- /);
     }
-    expect(messages.at(-1)).toContain('**Bob B (bob)** · 새 CL 1\n🆕 [200]');
+    expect(messages[1]).toMatch(/^\*\*Alice A \(alice\)\*\*\n새 CL \(19\)\n- /);
+    expect(messages.at(-1)).toContain('**Bob B (bob)**\n새 CL (1)\n- [200]');
   });
 });

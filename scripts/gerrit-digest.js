@@ -139,15 +139,15 @@ function ownerLabel(change, owners) {
   return name || github || 'unknown';
 }
 
-const KINDS = [['created', '🆕', '새 CL'], ['merged', '✅', '머지'], ['abandoned', '🗑️', 'Abandon']];
+const KINDS = [['created', '새 CL'], ['merged', '머지'], ['abandoned', 'Abandon']];
 
-function changeLine(change, emoji) {
+function changeLine(change) {
   const subject = escapeMarkdown(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
-  return `${emoji} [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}`;
+  return `- [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}`;
 }
 
 function countText(counts) {
-  return KINDS.filter(([key]) => counts[key] > 0).map(([key, , name]) => `${name} ${counts[key]}`).join(' · ');
+  return KINDS.filter(([key]) => counts[key] > 0).map(([key, name]) => `${name} (${counts[key]})`).join(' · ');
 }
 
 // Owners with their changes per kind, busiest first.
@@ -172,31 +172,31 @@ function buildMessages(result, window, owners) {
     ? `**Gerrit 주간 요약 · ${window.day} ~ ${window.lastDay} (KST)**`
     : `**Gerrit 일일 요약 · ${window.day} (KST)**`;
   const totals = Object.fromEntries(KINDS.map(([key]) => [key, result[key].length]));
-  const lines = [title, countText(totals)];
+  // Split between items; a message that continues an owner's list repeats the
+  // owner and kind headings, so no heading is left without an item.
+  const messages = [];
+  let current = [title, countText(totals)];
   for (const [label, group] of groupByOwner(result, owners)) {
-    const counts = Object.fromEntries(KINDS.map(([key]) => [key, group[key].length]));
     // Link the name to the owner's CLs by account id, keeping emails out of the message.
     const name = group.accountId ? `[${escapeMarkdown(label)}](<${GERRIT}/q/owner:${group.accountId}>)` : escapeMarkdown(label);
-    lines.push('', `**${name}** · ${countText(counts)}`);
-    for (const [key, emoji] of KINDS) lines.push(...group[key].map(change => changeLine(change, emoji)));
-  }
-  // Split at line boundaries; an owner heading moves with its first item and
-  // no message starts or ends with a blank line.
-  const messages = [];
-  let current = [];
-  const length = block => block.join('\n').length;
-  for (const line of lines) {
-    if (current.length && length([...current, line]) > DISCORD_LIMIT) {
-      const carry = [];
-      while (current.length && /^(\*\*.*)?$/.test(current.at(-1))) carry.unshift(current.pop());
-      while (carry[0] === '') carry.shift();
-      messages.push(current.join('\n'));
-      current = carry;
-      if (line === '' && current.length === 0) continue;
+    const ownerHeading = `**${name}**`;
+    let pending = ['', ownerHeading];
+    for (const [key, kindName] of KINDS) {
+      const kindHeading = `${kindName} (${group[key].length})`;
+      if (group[key].length > 0) pending.push(kindHeading);
+      for (const change of group[key]) {
+        const item = changeLine(change);
+        if ([...current, ...pending, item].join('\n').length > DISCORD_LIMIT) {
+          messages.push(current.join('\n'));
+          current = [];
+          pending = [ownerHeading, kindHeading];
+        }
+        current.push(...pending, item);
+        pending = [];
+      }
     }
-    current.push(line);
   }
-  if (current.length) messages.push(current.join('\n'));
+  messages.push(current.join('\n'));
   return messages;
 }
 
