@@ -130,6 +130,17 @@ function escapeMarkdown(text) {
   return String(text).replace(/[\\`*_~|<>[\]]/g, '\\$&');
 }
 
+// Text of a masked link. Discord shows backslash escapes literally there, so
+// keep the text as is; unbalanced brackets would end the link early.
+function linkText(text) {
+  let depth = 0;
+  for (const char of String(text)) {
+    if (char === '[') depth++;
+    if (char === ']' && --depth < 0) break;
+  }
+  return depth === 0 ? String(text) : String(text).replace(/\[/g, '(').replace(/\]/g, ')');
+}
+
 // "Display name (GitHub username)" from the owners file; for an untracked owner,
 // the Gerrit display name. The username is omitted when it matches the name.
 function ownerLabel(change, owners) {
@@ -142,23 +153,23 @@ function ownerLabel(change, owners) {
 
 const KINDS = [['created', 'Opened'], ['merged', 'Merged'], ['abandoned', 'Abandoned']];
 
-// Everyone but the owner whose Code-Review vote is positive, as "user@" without
-// the email domain, or by full name when Gerrit hides the email.
+// Everyone but the owner whose Code-Review vote is positive, as the email user name
+// without the domain, or by full name when Gerrit hides the email.
 function reviewerLabels(change) {
   return (change.labels?.['Code-Review']?.all || [])
     .filter(vote => vote.value > 0 && vote._account_id !== change.owner?._account_id)
-    .map(vote => (vote.email ? `${vote.email.split('@')[0]}@` : vote.name))
+    .map(vote => (vote.email ? vote.email.split('@')[0] : vote.name))
     .filter(Boolean);
 }
 
 function changeLine(change, kind) {
-  const subject = escapeMarkdown(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
+  const subject = linkText(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
   const reviewers = kind === 'merged' ? reviewerLabels(change).map(escapeMarkdown).join(', ') : '';
-  return `- [${subject}](<https://crrev.com/c/${change._number}>)${reviewers && ` · ${reviewers}`}`;
+  return `- [${subject}](<https://crrev.com/c/${change._number}>)${reviewers && ` (${reviewers})`}`;
 }
 
 function countText(counts) {
-  return KINDS.filter(([key]) => counts[key] > 0).map(([key, name]) => `${name} (${counts[key]})`).join(' · ');
+  return KINDS.filter(([key]) => counts[key] > 0).map(([key, name]) => `${name} (${counts[key]})`).join(', ');
 }
 
 // Owners with their changes per kind, busiest first.
@@ -189,7 +200,7 @@ function buildMessages(result, window, owners) {
   let current = [title, countText(totals)];
   for (const [label, group] of groupByOwner(result, owners)) {
     // Link the name to the owner's CLs by account id, keeping emails out of the message.
-    const name = group.accountId ? `[${escapeMarkdown(label)}](<${GERRIT}/q/owner:${group.accountId}>)` : escapeMarkdown(label);
+    const name = group.accountId ? `[${linkText(label)}](<${GERRIT}/q/owner:${group.accountId}>)` : escapeMarkdown(label);
     const ownerHeading = `**${name}**`;
     let pending = ['', ownerHeading];
     for (const [key, kindName] of KINDS) {
@@ -300,5 +311,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
+  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, linkText, parseOptions, parseOwners, yesterdayKst,
 };

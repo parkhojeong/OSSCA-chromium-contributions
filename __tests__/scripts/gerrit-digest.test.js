@@ -1,5 +1,5 @@
 const {
-  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
+  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, linkText, parseOptions, parseOwners, yesterdayKst,
 } = require('../../scripts/gerrit-digest');
 
 const owners = parseOwners({ version: 1, owners: {
@@ -96,12 +96,12 @@ describe('gerrit-digest', () => {
     expect(rest).toEqual([]);
     expect(message.split('\n')).toEqual([
       '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
-      'Opened (6) · Merged (1)',
+      'Opened (6), Merged (1)',
       '',
       '**Alice A (alice)**',
       'Opened (2)',
       '- [Change 6](<https://crrev.com/c/6>)',
-      '- [\\[Blink\\] Fix \\*bold\\* \\`code\\`](<https://crrev.com/c/7>)',
+      '- [[Blink] Fix *bold* `code`](<https://crrev.com/c/7>)',
       'Merged (1)',
       '- [Change 6](<https://crrev.com/c/6>)',
       '',
@@ -119,6 +119,9 @@ describe('gerrit-digest', () => {
       '- [Change 9](<https://crrev.com/c/9>)',
     ]);
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
+    expect(linkText('[a] b_c')).toBe('[a] b_c');
+    expect(linkText('[a] b[0')).toBe('(a) b(0');
+    expect(linkText(']a[')).toBe(')a(');
   });
 
   test('returns no messages when nothing happened and splits long digests', () => {
@@ -144,7 +147,7 @@ describe('gerrit-digest', () => {
       'Opened (1)',
       '- [Change 1](<https://crrev.com/c/1>)',
       'Merged (1)',
-      '- [Change 1](<https://crrev.com/c/1>) · rae\\_r@, Sam S',
+      '- [Change 1](<https://crrev.com/c/1>) (rae\\_r, Sam S)',
     ]);
   });
 
