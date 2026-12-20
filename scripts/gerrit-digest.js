@@ -154,7 +154,7 @@ function reviewerLabels(change) {
 function changeLine(change, kind) {
   const subject = escapeMarkdown(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
   const reviewers = kind === 'merged' ? reviewerLabels(change).map(escapeMarkdown).join(', ') : '';
-  return `- [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}${reviewers && ` · Reviewed by ${reviewers}`}`;
+  return `- [${subject}](<https://crrev.com/c/${change._number}>)${reviewers && ` · ${reviewers}`}`;
 }
 
 function countText(counts) {

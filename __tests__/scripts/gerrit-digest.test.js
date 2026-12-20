@@ -100,23 +100,23 @@ describe('gerrit-digest', () => {
       '',
       '**Alice A (alice)**',
       'Opened (2)',
-      '- [6](<https://crrev.com/c/6>) Change 6',
-      '- [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
+      '- [Change 6](<https://crrev.com/c/6>)',
+      '- [\\[Blink\\] Fix \\*bold\\* \\`code\\`](<https://crrev.com/c/7>)',
       'Merged (1)',
-      '- [6](<https://crrev.com/c/6>) Change 6',
+      '- [Change 6](<https://crrev.com/c/6>)',
       '',
       '**Bob B (bob)**',
       'Opened (2)',
-      '- [8](<https://crrev.com/c/8>) Change 8',
-      '- [10](<https://crrev.com/c/10>) Change 10',
+      '- [Change 8](<https://crrev.com/c/8>)',
+      '- [Change 10](<https://crrev.com/c/10>)',
       '',
       '**carol**',
       'Opened (1)',
-      '- [11](<https://crrev.com/c/11>) Change 11',
+      '- [Change 11](<https://crrev.com/c/11>)',
       '',
       '**[Zed](<https://chromium-review.googlesource.com/q/owner:42>)**',
       'Opened (1)',
-      '- [9](<https://crrev.com/c/9>) Change 9',
+      '- [Change 9](<https://crrev.com/c/9>)',
     ]);
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
   });
@@ -142,9 +142,9 @@ describe('gerrit-digest', () => {
     const [message] = buildMessages(result, window, owners);
     expect(message.split('\n').slice(-4)).toEqual([
       'Opened (1)',
-      '- [1](<https://crrev.com/c/1>) Change 1',
+      '- [Change 1](<https://crrev.com/c/1>)',
       'Merged (1)',
-      '- [1](<https://crrev.com/c/1>) Change 1 · Reviewed by rae\\_r@, Sam S',
+      '- [Change 1](<https://crrev.com/c/1>) · rae\\_r@, Sam S',
     ]);
   });
 
@@ -174,7 +174,7 @@ describe('gerrit-digest', () => {
       expect(message.split('\n').at(-1)).toMatch(/^- /);
     }
     expect(messages[1]).toMatch(/^\*\*Alice A \(alice\)\*\*\nOpened \(19\)\n- /);
-    expect(messages.at(-1)).toContain('**Bob B (bob)**\nOpened (1)\n- [200]');
+    expect(messages.at(-1)).toContain('**Bob B (bob)**\nOpened (1)\n- [Change 200]');
   });
 
   describe('fetchWithRetry', () => {
