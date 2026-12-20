@@ -191,13 +191,13 @@ function buildMessages(result, window, owners) {
   const total = result.created.length + result.merged.length + result.abandoned.length;
   if (total === 0) return [];
   const title = window.days === 7
-    ? `**Gerrit 주간 요약 · ${window.day} ~ ${window.lastDay} (KST)**`
-    : `**Gerrit 일일 요약 · ${window.day} (KST)**`;
+    ? `**${window.day} ~ ${window.lastDay}**`
+    : `**${window.day}**`;
   const totals = Object.fromEntries(KINDS.map(([key]) => [key, result[key].length]));
   // Split between items; a message that continues an owner's list repeats the
   // owner and kind headings, so no heading is left without an item.
   const messages = [];
-  let current = [title, countText(totals)];
+  let current = [`${title}: ${countText(totals)}`];
   for (const [label, group] of groupByOwner(result, owners)) {
     // Link the name to the owner's CLs by account id, keeping emails out of the message.
     const name = group.accountId ? `[${linkText(label)}](<${GERRIT}/q/owner:${group.accountId}>)` : escapeMarkdown(label);

@@ -95,8 +95,7 @@ describe('gerrit-digest', () => {
     const [message, ...rest] = buildMessages(result, window, owners);
     expect(rest).toEqual([]);
     expect(message.split('\n')).toEqual([
-      '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
-      'Opened (6), Merged (1)',
+      '**2026-10-05**: Opened (6), Merged (1)',
       '',
       '**Alice A (alice)**',
       'Opened (2)',
@@ -159,9 +158,8 @@ describe('gerrit-digest', () => {
       change(3, { created: '2026-10-11 15:00:00.000000000' }),
     ], week);
     const [message] = buildMessages(result, week, owners);
-    expect(message.split('\n').slice(0, 4)).toEqual([
-      '**Gerrit 주간 요약 · 2026-10-05 ~ 2026-10-11 (KST)**',
-      'Opened (2)',
+    expect(message.split('\n').slice(0, 3)).toEqual([
+      '**2026-10-05 ~ 2026-10-11**: Opened (2)',
       '',
       '**Alice A (alice)**',
     ]);
