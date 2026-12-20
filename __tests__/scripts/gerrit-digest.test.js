@@ -1,5 +1,5 @@
 const {
-  buildMessages, classify, escapeMarkdown, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
+  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
 } = require('../../scripts/gerrit-digest');
 
 const owners = parseOwners({ version: 1, owners: {
@@ -96,26 +96,26 @@ describe('gerrit-digest', () => {
     expect(rest).toEqual([]);
     expect(message.split('\n')).toEqual([
       '**Gerrit 일일 요약 · 2026-10-05 (KST)**',
-      '새 CL (6) · 머지 (1)',
+      'Opened (6) · Merged (1)',
       '',
       '**Alice A (alice)**',
-      '새 CL (2)',
+      'Opened (2)',
       '- [6](<https://crrev.com/c/6>) Change 6',
       '- [7](<https://crrev.com/c/7>) \\[Blink\\] Fix \\*bold\\* \\`code\\`',
-      '머지 (1)',
+      'Merged (1)',
       '- [6](<https://crrev.com/c/6>) Change 6',
       '',
       '**Bob B (bob)**',
-      '새 CL (2)',
+      'Opened (2)',
       '- [8](<https://crrev.com/c/8>) Change 8',
       '- [10](<https://crrev.com/c/10>) Change 10',
       '',
       '**carol**',
-      '새 CL (1)',
+      'Opened (1)',
       '- [11](<https://crrev.com/c/11>) Change 11',
       '',
       '**[Zed](<https://chromium-review.googlesource.com/q/owner:42>)**',
-      '새 CL (1)',
+      'Opened (1)',
       '- [9](<https://crrev.com/c/9>) Change 9',
     ]);
     expect(escapeMarkdown('a_b|c')).toBe('a\\_b\\|c');
@@ -130,6 +130,24 @@ describe('gerrit-digest', () => {
     expect(messages.join('\n').match(/crrev\.com/g)).toHaveLength(60);
   });
 
+  test('names approving reviewers on merged changes only', () => {
+    const vote = (id, value, name, extra) => ({ _account_id: id, value, name, ...extra });
+    const result = classify([change(1, {
+      created: '2026-10-05 00:00:00.000000000', status: 'MERGED', submitted: '2026-10-05 01:00:00.000000000',
+      owner: { _account_id: 1, email: 'a@example.com' },
+      labels: { 'Code-Review': { all: [
+        vote(1, 1, 'Alice A'), vote(2, 1, 'Rae_R', { email: 'rae_r@example.com' }), vote(3, 0, 'Silent S'), vote(4, 1, 'Sam S'), vote(5, -1, 'Neg N'),
+      ] } },
+    })], window);
+    const [message] = buildMessages(result, window, owners);
+    expect(message.split('\n').slice(-4)).toEqual([
+      'Opened (1)',
+      '- [1](<https://crrev.com/c/1>) Change 1',
+      'Merged (1)',
+      '- [1](<https://crrev.com/c/1>) Change 1 · Reviewed by rae\\_r@, Sam S',
+    ]);
+  });
+
   test('weekly messages cover the whole week', () => {
     const week = kstDayWindow('2026-10-05', 7);
     const result = classify([
@@ -140,7 +158,7 @@ describe('gerrit-digest', () => {
     const [message] = buildMessages(result, week, owners);
     expect(message.split('\n').slice(0, 4)).toEqual([
       '**Gerrit 주간 요약 · 2026-10-05 ~ 2026-10-11 (KST)**',
-      '새 CL (2)',
+      'Opened (2)',
       '',
       '**Alice A (alice)**',
     ]);
@@ -155,7 +173,39 @@ describe('gerrit-digest', () => {
       expect(message).not.toMatch(/^\n|\n$/);
       expect(message.split('\n').at(-1)).toMatch(/^- /);
     }
-    expect(messages[1]).toMatch(/^\*\*Alice A \(alice\)\*\*\n새 CL \(19\)\n- /);
-    expect(messages.at(-1)).toContain('**Bob B (bob)**\n새 CL (1)\n- [200]');
+    expect(messages[1]).toMatch(/^\*\*Alice A \(alice\)\*\*\nOpened \(19\)\n- /);
+    expect(messages.at(-1)).toContain('**Bob B (bob)**\nOpened (1)\n- [200]');
+  });
+
+  describe('fetchWithRetry', () => {
+    const originalFetch = global.fetch;
+    const originalTimeout = AbortSignal.timeout;
+    const respond = (...statuses) => {
+      global.fetch = jest.fn();
+      for (const status of statuses) global.fetch.mockResolvedValueOnce({ ok: status === 200, status });
+    };
+    beforeEach(() => {
+      AbortSignal.timeout = () => undefined;
+      jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+      AbortSignal.timeout = originalTimeout;
+      jest.restoreAllMocks();
+    });
+
+    test('retries rate limits and server errors', async () => {
+      respond(429, 503, 200);
+      expect((await fetchWithRetry('https://example.com', [0, 0])).status).toBe(200);
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    test('gives up after the last delay and never retries other errors', async () => {
+      respond(429, 429);
+      await expect(fetchWithRetry('https://example.com', [0])).rejects.toThrow('HTTP 429');
+      respond(400);
+      await expect(fetchWithRetry('https://example.com', [0])).rejects.toThrow('HTTP 400');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

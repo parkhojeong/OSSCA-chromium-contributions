@@ -23,6 +23,7 @@ const OWNERS_PER_QUERY = 10;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 const DISCORD_LIMIT = 2000;
+const RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
 
 function parseOptions(args) {
   const options = { dryRun: false, weekly: false };
@@ -139,11 +140,21 @@ function ownerLabel(change, owners) {
   return name || github || 'unknown';
 }
 
-const KINDS = [['created', '새 CL'], ['merged', '머지'], ['abandoned', 'Abandon']];
+const KINDS = [['created', 'Opened'], ['merged', 'Merged'], ['abandoned', 'Abandoned']];
 
-function changeLine(change) {
+// Everyone but the owner whose Code-Review vote is positive, as "user@" without
+// the email domain, or by full name when Gerrit hides the email.
+function reviewerLabels(change) {
+  return (change.labels?.['Code-Review']?.all || [])
+    .filter(vote => vote.value > 0 && vote._account_id !== change.owner?._account_id)
+    .map(vote => (vote.email ? `${vote.email.split('@')[0]}@` : vote.name))
+    .filter(Boolean);
+}
+
+function changeLine(change, kind) {
   const subject = escapeMarkdown(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
-  return `- [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}`;
+  const reviewers = kind === 'merged' ? reviewerLabels(change).map(escapeMarkdown).join(', ') : '';
+  return `- [${change._number}](<https://crrev.com/c/${change._number}>) ${subject}${reviewers && ` · Reviewed by ${reviewers}`}`;
 }
 
 function countText(counts) {
@@ -185,7 +196,7 @@ function buildMessages(result, window, owners) {
       const kindHeading = `${kindName} (${group[key].length})`;
       if (group[key].length > 0) pending.push(kindHeading);
       for (const change of group[key]) {
-        const item = changeLine(change);
+        const item = changeLine(change, key);
         if ([...current, ...pending, item].join('\n').length > DISCORD_LIMIT) {
           messages.push(current.join('\n'));
           current = [];
@@ -200,14 +211,25 @@ function buildMessages(result, window, owners) {
   return messages;
 }
 
+// Gerrit often rate-limits the shared IPs of GitHub-hosted runners.
+async function fetchWithRetry(url, delays = RETRY_DELAYS_MS) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+    if (response.ok) return response;
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt >= delays.length) throw new Error(`Gerrit returned HTTP ${response.status}`);
+    console.log(`Gerrit returned HTTP ${response.status}; retrying in ${delays[attempt] / 1000}s`);
+    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+  }
+}
+
 async function fetchGerrit(query, start) {
   const url = new URL(`${GERRIT}/changes/`);
   url.searchParams.set('q', query);
   url.searchParams.set('n', String(PAGE_SIZE));
   url.searchParams.set('S', String(start));
-  for (const option of ['DETAILED_ACCOUNTS', 'MESSAGES']) url.searchParams.append('o', option);
-  const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`Gerrit returned HTTP ${response.status}`);
+  for (const option of ['DETAILED_ACCOUNTS', 'DETAILED_LABELS', 'MESSAGES']) url.searchParams.append('o', option);
+  const response = await fetchWithRetry(url);
   const changes = JSON.parse((await response.text()).replace(/^\)\]\}'\r?\n/, ''));
   if (!Array.isArray(changes)) throw new Error('Invalid Gerrit response');
   return changes;
@@ -278,5 +300,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  buildMessages, classify, escapeMarkdown, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
+  buildMessages, classify, escapeMarkdown, fetchWithRetry, kstDayWindow, lastWeekStartKst, parseOptions, parseOwners, yesterdayKst,
 };
