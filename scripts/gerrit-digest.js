@@ -23,7 +23,8 @@ const OWNERS_PER_QUERY = 10;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 const DISCORD_LIMIT = 2000;
-const RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
+// About 19 minutes in total; some runner IPs stay rate-limited for minutes.
+const RETRY_DELAYS_MS = [5, 15, 30, 60, 120, 300, 600].map(seconds => seconds * 1000);
 
 function parseOptions(args) {
   const options = { dryRun: false, weekly: false };
