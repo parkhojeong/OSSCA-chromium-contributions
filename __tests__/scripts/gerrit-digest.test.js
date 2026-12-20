@@ -146,7 +146,7 @@ describe('gerrit-digest', () => {
       'Opened (1)',
       '- [Change 1](<https://crrev.com/c/1>)',
       'Merged (1)',
-      '- [Change 1](<https://crrev.com/c/1>) (rae\\_r, Sam S)',
+      '- [Change 1](<https://crrev.com/c/1>) ([rae_r](<https://chromium-review.googlesource.com/dashboard/2>), [Sam S](<https://chromium-review.googlesource.com/dashboard/4>))',
     ]);
   });
 

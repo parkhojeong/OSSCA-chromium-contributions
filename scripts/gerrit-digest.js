@@ -154,17 +154,19 @@ function ownerLabel(change, owners) {
 const KINDS = [['created', 'Opened'], ['merged', 'Merged'], ['abandoned', 'Abandoned']];
 
 // Everyone but the owner whose Code-Review vote is positive, as the email user name
-// without the domain, or by full name when Gerrit hides the email.
+// without the domain, or by full name when Gerrit hides the email,
+// linked to their Gerrit dashboard.
 function reviewerLabels(change) {
   return (change.labels?.['Code-Review']?.all || [])
     .filter(vote => vote.value > 0 && vote._account_id !== change.owner?._account_id)
-    .map(vote => (vote.email ? vote.email.split('@')[0] : vote.name))
-    .filter(Boolean);
+    .map(vote => [vote.email ? vote.email.split('@')[0] : vote.name, vote._account_id])
+    .filter(([name]) => name)
+    .map(([name, id]) => `[${linkText(name)}](<${GERRIT}/dashboard/${id}>)`);
 }
 
 function changeLine(change, kind) {
   const subject = linkText(change.subject.length > 120 ? `${change.subject.slice(0, 117)}...` : change.subject);
-  const reviewers = kind === 'merged' ? reviewerLabels(change).map(escapeMarkdown).join(', ') : '';
+  const reviewers = kind === 'merged' ? reviewerLabels(change).join(', ') : '';
   return `- [${subject}](<https://crrev.com/c/${change._number}>)${reviewers && ` (${reviewers})`}`;
 }
 
