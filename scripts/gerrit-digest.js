@@ -119,8 +119,10 @@ function classify(changes, window) {
   for (const change of changes) {
     if (seen.has(change._number)) continue;
     seen.add(change._number);
-    if (inWindow(change.created, window)) result.created.push(change);
-    if (change.status === 'MERGED' && inWindow(change.submitted, window)) result.merged.push(change);
+    const merged = change.status === 'MERGED' && inWindow(change.submitted, window);
+    // A change opened and merged in the same period is listed once, as merged.
+    if (merged) result.merged.push(change);
+    else if (inWindow(change.created, window)) result.created.push(change);
     if (change.status === 'ABANDONED' && inWindow(lastAbandon(change), window)) result.abandoned.push(change);
   }
   for (const list of Object.values(result)) list.sort((a, b) => a._number - b._number);
