@@ -123,8 +123,9 @@ describe('gerrit-digest', () => {
     expect(linkText(']a[')).toBe(')a(');
   });
 
-  test('returns no messages when nothing happened and splits long digests', () => {
-    expect(buildMessages({ created: [], merged: [], abandoned: [] }, window, owners)).toEqual([]);
+  test('posts a quiet-day note and splits long digests', () => {
+    expect(buildMessages({ created: [], merged: [], abandoned: [] }, window, owners)).toEqual(['**2026-10-05**: 변경 없음']);
+    expect(buildMessages({ created: [], merged: [], abandoned: [] }, kstDayWindow('2026-10-05', 7), owners)).toEqual(['**2026-10-05 ~ 2026-10-11**: 변경 없음']);
     const many = Array.from({ length: 60 }, (_, i) => change(100 + i, { created: '2026-10-05 00:00:00.000000000', subject: 'x'.repeat(100) }));
     const messages = buildMessages(classify(many, window), window, owners);
     expect(messages.length).toBeGreaterThan(1);

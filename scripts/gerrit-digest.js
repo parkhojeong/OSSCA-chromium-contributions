@@ -190,10 +190,11 @@ function groupByOwner(result, owners) {
 
 function buildMessages(result, window, owners) {
   const total = result.created.length + result.merged.length + result.abandoned.length;
-  if (total === 0) return [];
   const title = window.days === 7
     ? `**${window.day} ~ ${window.lastDay}**`
     : `**${window.day}**`;
+  // A quiet day still posts, so a missing message means the run did not happen.
+  if (total === 0) return [`${title}: 변경 없음`];
   const totals = Object.fromEntries(KINDS.map(([key]) => [key, result[key].length]));
   // Split between items; a message that continues an owner's list repeats the
   // owner and kind headings, so no heading is left without an item.
@@ -292,10 +293,6 @@ async function main(args = process.argv.slice(2), env = process.env) {
   const result = classify(await collectChanges(owners, window), window);
   console.log(`${window.day}${window.days > 1 ? `..${window.lastDay}` : ''} KST: ${result.created.length} new, ${result.merged.length} merged, ${result.abandoned.length} abandoned (${new Set([...owners.values()].map(owner => owner.github)).size} owners)`);
   const messages = buildMessages(result, window, owners);
-  if (messages.length === 0) {
-    console.log('No changes; nothing to post.');
-    return;
-  }
   if (!options.dryRun) await describeWebhook(env.DISCORD_WEBHOOK_URL);
   for (const message of messages) {
     if (options.dryRun) console.log(`\n${message}`);
